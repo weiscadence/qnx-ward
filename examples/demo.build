@@ -1,0 +1,17 @@
+# Example QNX IFS buildfile (mkifs) — deliberately contains the classic
+# production-image mistakes qnx-ward exists to catch.
+[image=0x80000]
+[virtual=aarch64le,elf +compress] .bootstrap = {
+    startup-qemu-virt
+    procnto-smp-instr
+}
+[perms=0755 uid=0 gid=0] bin/sh=sh
+[perms=0755 uid=0 gid=0] bin/io-pkt-v6-hc=io-pkt-v6-hc
+[perms=4755 uid=0 gid=0] bin/legacy-helper=legacy-helper
+[perms=0666 uid=0 gid=0] etc/hosts=hosts
+[perms=0644 uid=0 gid=0] etc/passwd=passwd
+[+script] .script = {
+    io-pkt-v6-hc -d virtio_net
+    qconn &
+    [+session] sh
+}

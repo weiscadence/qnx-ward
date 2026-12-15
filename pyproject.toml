@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qnx-ward"
+version = "1.0.0"
+description = "Canary-tested security auditor for QNX 8.0 system images"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+
+[project.scripts]
+qnx-ward = "qnx_ward.ward:main"
+
+[tool.setuptools]
+packages = ["qnx_ward"]

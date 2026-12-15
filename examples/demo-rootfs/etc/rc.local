@@ -1,0 +1,3 @@
+#!/bin/sh
+io-pkt-v6-hc -d virtio_net
+qconn &
