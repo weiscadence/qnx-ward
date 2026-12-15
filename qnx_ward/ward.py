@@ -178,17 +178,76 @@ def _dynamic_rpath(data, en, is64, off, size):
 ATTR_RE = re.compile(r"\[([^\]]*)\]\s*(.*)")
 KV_RE = re.compile(r"(\w+)\s*=\s*([^\s\]]+)")
 
+def _symbolic_mode(raw, base=0):
+    """chmod-style symbolic clauses ('u+s', 'a+rwx', 'o+w', 'go-w,u=rwx') applied to base.
+    A bare '+w' with no who-letter is treated as 'a' (worst case, umask unknown at build time)."""
+    mode = base
+    for clause in raw.split(","):
+        m = re.fullmatch(r"([ugoa]*)([-+=])([rwxXst]*)", clause.strip())
+        if not m:
+            return None
+        who, op, perm = m.groups()
+        who = who or "a"
+        if "a" in who:
+            who = "ugo"
+        bits = 0
+        for w in who:
+            shift = {"u": 6, "g": 3, "o": 0}[w]
+            for ch in perm:
+                if ch in "rwxX":
+                    bits |= {"r": 4, "w": 2, "x": 1, "X": 1}[ch] << shift
+            if "s" in perm and w == "u":
+                bits |= 0o4000
+            if "s" in perm and w == "g":
+                bits |= 0o2000
+        if "t" in perm:
+            bits |= 0o1000
+        if op == "+":
+            mode |= bits
+        elif op == "-":
+            mode &= ~bits
+        else:
+            clear = 0
+            for w in who:
+                clear |= 0o7 << {"u": 6, "g": 3, "o": 0}[w]
+            mode = (mode & ~clear) | bits
+    return mode
+
 def _perms_value(raw):
+    """mkifs perms: octal ('4755'), ls-style ('rwsr-xr-x', '-rwxrwxrwx') or chmod-symbolic ('u+s')."""
     raw = raw.strip().strip('"').strip("'")
-    try:
+    if re.fullmatch(r"[0-7]{1,4}", raw):
         return int(raw, 8)
-    except ValueError:
-        # symbolic-ish: rwxr-xr-x / +x forms — approximate conservatively
+    ls = raw[1:] if len(raw) == 10 else raw
+    if len(ls) == 9 and re.fullmatch(r"[-r][-w][-xsS][-r][-w][-xsS][-r][-w][-xtT]", ls):
         mode = 0
-        for i, ch in enumerate(raw[:9]):
-            if ch not in "-":
+        for i, ch in enumerate(ls):
+            if ch in "rwxst":
                 mode |= 1 << (8 - i)
+        if ls[2] in "sS": mode |= 0o4000
+        if ls[5] in "sS": mode |= 0o2000
+        if ls[8] in "tT": mode |= 0o1000
         return mode
+    sym = _symbolic_mode(raw)
+    if sym is not None:
+        return sym
+    return None  # unparseable: caller reports it; never silently read as safe
+
+_CHMOD_RE = re.compile(r"(?:^|[\s;&|(])chmod\s+((?:-\S+\s+)*)(\S+)")
+
+def _chmod_world_writable(line):
+    """True if a startup-script chmod makes something world-writable (non-sticky)."""
+    for m in _CHMOD_RE.finditer(line):
+        mode_tok = m.group(2)
+        if re.fullmatch(r"0?[0-7]{3,4}", mode_tok):
+            mode = int(mode_tok, 8)
+            if mode & 0o002 and not mode & 0o1000:
+                return True
+            continue
+        mode = _symbolic_mode(mode_tok, base=0)
+        if mode is not None and mode & 0o002 and not mode & 0o1000:
+            return True
+    return False
 
 def audit_buildfile(path, text, rep):
     """Parse a mkifs .build file: [attrs] dest=src lines + startup script."""
@@ -208,7 +267,7 @@ def audit_buildfile(path, text, rep):
                     if re.search(r"(^|[/\s&;])" + re.escape(svc) + r"(\s|&|;|$)", line):
                         rep.add(f"startup-{svc}", sev, f"{path}:{lineno}",
                                 f"startup script launches {svc}: {line!r} — {detail}", fix)
-                if re.search(r"\bchmod\s+(-R\s+)?0?777\b", line):
+                if _chmod_world_writable(line):
                     rep.add("startup-chmod-777", "high", f"{path}:{lineno}",
                             f"startup script world-writables a path: {line!r}",
                             "chmod the narrowest mode that works; never 777 in startup.")
@@ -226,6 +285,11 @@ def audit_buildfile(path, text, rep):
                     f"{dest} included in image — {detail}", fix)
         if "perms" in attrs:
             mode = _perms_value(attrs["perms"])
+            if mode is None:
+                rep.add("buildfile-perms-unparsed", "high", f"{path}:{lineno}",
+                        f"{dest} perms={attrs['perms']!r} not understood; cannot prove it safe",
+                        "Use octal perms (e.g. perms=0755) so the image can be audited.")
+                mode = 0
             if mode & 0o4000:
                 rep.add("buildfile-setuid", "high", f"{path}:{lineno}",
                         f"{dest} installed setuid (perms={attrs['perms']})",
@@ -268,7 +332,8 @@ def audit_rootfs(root, rep):
                         f"setgid file (mode {oct(mode & 0o7777)})",
                         "Drop setgid unless designed.")
             if mode & 0o002 and not os.path.islink(p):
-                sev = "high" if (name in STARTUP_NAMES or SENSITIVE_CONFIG.search(name)) else "medium"
+                sev = "high" if (name in STARTUP_NAMES or SENSITIVE_CONFIG.search(name)
+                                 or mode & 0o111) else "medium"  # o+w on anything executable = persistence hole
                 rep.add("rootfs-world-writable", sev, rel,
                         f"world-writable file (mode {oct(mode & 0o7777)})",
                         "Remove o+w before imaging.")
