@@ -13,6 +13,8 @@ a fixture with known-bad entries and proves the scanner flags every one. If
 the canary survives, the verdict is `UNTRUSTED`, not "clean". A clean verdict
 you cannot falsify is not a verdict.
 
+**Demo video:** https://www.youtube.com/watch?v=CcfcjURTpLY
+
 ## What it checks
 
 | Surface | Checks |
