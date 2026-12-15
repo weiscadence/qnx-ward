@@ -1,12 +1,51 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: python3 -m qnx_ward.ward --self-test
-      - run: python3 -m unittest discover -s tests -v
-      - run: python3 -m qnx_ward.ward examples/clean-rootfs
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Self-test (all planted canaries must be caught)
+        run: python3 -m qnx_ward.ward --self-test
+      - name: Unit and claim tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Clean image must PASS (exit 0)
+        run: python3 -m qnx_ward.ward examples/clean-rootfs
+      - name: Demo image must FAIL (exit 1)
+        run: |
+          sh examples/make-demo.sh
+          set +e
+          python3 -m qnx_ward.ward examples/demo-rootfs
+          rc=$?
+          set -e
+          test "$rc" -eq 1 || { echo "expected exit 1, got $rc"; exit 1; }
+      - name: Demo buildfile must FAIL (exit 1)
+        run: |
+          set +e
+          python3 -m qnx_ward.ward examples/demo.build
+          rc=$?
+          set -e
+          test "$rc" -eq 1 || { echo "expected exit 1, got $rc"; exit 1; }
+      - name: JSON report is valid and says FAIL
+        run: |
+          set +e
+          python3 -m qnx_ward.ward --json examples/demo-rootfs > report.json
+          set -e
+          python3 -c "import json; r = json.load(open('report.json')); v = r.get('verdict'); print('verdict:', v); assert v == 'FAIL', v"
+      - name: Installs and runs as a command
+        run: |
+          python3 -m pip install --quiet .
+          qnx-ward --self-test

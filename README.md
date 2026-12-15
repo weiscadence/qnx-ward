@@ -1,5 +1,7 @@
 # qnx-ward ◉
 
+[![ci](https://github.com/weiscadence/qnx-ward/actions/workflows/ci.yml/badge.svg)](https://github.com/weiscadence/qnx-ward/actions/workflows/ci.yml)
+
 **A canary-tested security auditor for QNX 8.0 system images.**
 
 QNX runs in 275M+ vehicles, medical devices and robots. Its images are
@@ -12,6 +14,8 @@ And it does the part most scanners skip: **a canary**. Every run first plants
 a fixture with known-bad entries and proves the scanner flags every one. If
 the canary survives, the verdict is `UNTRUSTED`, not "clean". A clean verdict
 you cannot falsify is not a verdict.
+
+**Demo video:** https://www.youtube.com/watch?v=CcfcjURTpLY
 
 ## What it checks
 
@@ -32,7 +36,7 @@ Pure Python 3 stdlib — no dependencies, no QNX SDP required on the host
 Everywhere as usual).
 
 ```bash
-git clone <this-repo> && cd qnx-ward
+git clone https://github.com/weiscadence/qnx-ward && cd qnx-ward
 
 # 1. Prove the scanner can see (canary dead-test)
 python3 -m qnx_ward.ward --self-test
@@ -41,7 +45,8 @@ python3 -m qnx_ward.ward --self-test
 python3 -m qnx_ward.ward examples/demo.build
 
 # 3. Audit a staged root filesystem (buildfile inside is picked up too)
-python3 -m qnx_ward.ward examples/demo-rootfs
+sh examples/make-demo.sh   # git drops setuid/world-writable bits; re-apply planted-bad demo perms
+python3 -m qnx_ward.ward examples/demo-rootfs   # FAIL: 7 findings, 3 CRITICAL
 
 # 4. A clean image passes — and the pass means something, canary first
 python3 -m qnx_ward.ward examples/clean-rootfs
@@ -61,6 +66,8 @@ verdict: FAIL
     bin/qconn present — qconn debug agent in image/startup — ...
 [CRITICAL] startup-qconn  etc/rc.local
     startup launches qconn — ...
+[CRITICAL] startup-qconn  image.build:15
+    startup script launches qconn: 'qconn &' — ...
 [HIGH] rootfs-setuid  bin/true-elf
 [HIGH] rootfs-world-writable  etc/passwd
 [HIGH] buildfile-setuid  image.build:10
