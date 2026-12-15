@@ -1,5 +1,7 @@
 # qnx-ward ◉
 
+[![ci](https://github.com/weiscadence/qnx-ward/actions/workflows/ci.yml/badge.svg)](https://github.com/weiscadence/qnx-ward/actions/workflows/ci.yml)
+
 **A canary-tested security auditor for QNX 8.0 system images.**
 
 QNX runs in 275M+ vehicles, medical devices and robots. Its images are
