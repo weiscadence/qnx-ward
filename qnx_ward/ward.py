@@ -402,6 +402,8 @@ def main(argv=None):
         ap.error("target required (or --self-test)")
     rep = scan(args.target)
     print(render_json(rep) if args.json else render_text(rep))
+    if rep.canary == "FAIL":
+        return 2  # canary died: the scan proved nothing, not merely FAIL
     return 0 if rep.verdict == "PASS" else 1
 
 if __name__ == "__main__":
