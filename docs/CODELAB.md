@@ -12,7 +12,7 @@ scanner can actually see them.
 ## Step 1 — Get qnx-ward and run the canary
 
 ```bash
-git clone <qnx-ward-repo> && cd qnx-ward
+git clone https://github.com/weiscadence/qnx-ward && cd qnx-ward
 python3 -m qnx_ward.ward --self-test
 ```
 
@@ -56,7 +56,8 @@ ELF binary's hardening (PIE, NX stack, RELRO, stack canary, RPATH), and
 picks up any `.build` file inside:
 
 ```bash
-python3 -m qnx_ward.ward examples/demo-rootfs    # FAIL: 7 findings
+sh examples/make-demo.sh   # git drops setuid/world-writable bits; re-apply planted-bad demo perms
+python3 -m qnx_ward.ward examples/demo-rootfs    # FAIL: 7 findings, 3 CRITICAL
 python3 -m qnx_ward.ward examples/clean-rootfs   # PASS, canary-proven
 ```
 
