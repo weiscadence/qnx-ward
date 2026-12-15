@@ -45,7 +45,8 @@ class RootfsFalsePass(unittest.TestCase):
         # o+w on a binary is a persistence hole, but only startup/config names get 'high'.
         with tempfile.TemporaryDirectory() as td:
             os.makedirs(os.path.join(td, "bin")); p = os.path.join(td, "bin", "sh")
-            open(p, "w").write("x"); os.chmod(p, 0o777)
+            with open(p, "w") as fh: fh.write("x")
+            os.chmod(p, 0o777)
             self.assertNotEqual(scan(td).verdict, "PASS")
 
     @unittest.skipIf(os.geteuid() == 0, "root reads everything; run as a normal user")
@@ -53,7 +54,8 @@ class RootfsFalsePass(unittest.TestCase):
         # os.walk drops unreadable dirs silently, so files: 0 still reads PASS.
         with tempfile.TemporaryDirectory() as td:
             d = os.path.join(td, "sec"); os.makedirs(d)
-            open(os.path.join(d, "su"), "w").write("x"); os.chmod(d, 0)
+            with open(os.path.join(d, "su"), "w") as fh: fh.write("x")
+            os.chmod(d, 0)
             try:
                 self.assertNotEqual(scan(td).verdict, "PASS")
             finally:
