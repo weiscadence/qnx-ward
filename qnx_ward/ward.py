@@ -274,7 +274,8 @@ def audit_rootfs(root, rep):
                         "Remove o+w before imaging.")
             if name in STARTUP_NAMES:
                 try:
-                    body = open(p, "r", errors="replace").read()
+                    with open(p, "r", errors="replace") as fh:
+                        body = fh.read()
                 except OSError:
                     body = ""
                 for svc, (sev, detail, fix) in DEBUG_SERVICES.items():
@@ -304,24 +305,31 @@ def run_canary():
         os.makedirs(os.path.join(root, "bin"))
         os.makedirs(os.path.join(root, "etc"))
         # 1. qconn binary present
-        open(os.path.join(root, "bin", "qconn"), "w").write("fake")
+        with open(os.path.join(root, "bin", "qconn"), "w") as fh:
+            fh.write("fake")
         # 2. setuid helper
         helper = os.path.join(root, "bin", "helper")
-        open(helper, "w").write("fake"); os.chmod(helper, 0o4755)
+        with open(helper, "w") as fh:
+            fh.write("fake")
+        os.chmod(helper, 0o4755)
         # 3. world-writable sensitive config
         cfg = os.path.join(root, "etc", "passwd")
-        open(cfg, "w").write("root::0:0::/:/bin/sh\n"); os.chmod(cfg, 0o666)
+        with open(cfg, "w") as fh:
+            fh.write("root::0:0::/:/bin/sh\n")
+        os.chmod(cfg, 0o666)
         # 4. buildfile: telnetd in startup + setuid perms + world-writable
         bf = os.path.join(td, "image.build")
-        open(bf, "w").write(
-            "[perms=4755 uid=0 gid=0] bin/helper=helper\n"
-            "[perms=0666 uid=0 gid=0] etc/hosts=hosts\n"
-            "[+script] .script = {\n"
-            "    telnetd &\n"
-            "}\n")
+        with open(bf, "w") as fh:
+            fh.write(
+                "[perms=4755 uid=0 gid=0] bin/helper=helper\n"
+                "[perms=0666 uid=0 gid=0] etc/hosts=hosts\n"
+                "[+script] .script = {\n"
+                "    telnetd &\n"
+                "}\n")
         rep = Report(target="canary")
         audit_rootfs(root, rep)
-        audit_buildfile(bf, open(bf).read(), rep)
+        with open(bf) as fh:
+            audit_buildfile(bf, fh.read(), rep)
         got = {f.rule for f in rep.findings}
         want = {"image-qconn", "rootfs-setuid", "rootfs-world-writable",
                 "buildfile-setuid", "buildfile-world-writable", "startup-telnetd"}
@@ -370,14 +378,17 @@ def scan(target):
             for name in files:
                 if name.endswith(".build"):
                     p = os.path.join(dirpath, name)
-                    audit_buildfile(os.path.relpath(p, target),
-                                    open(p, errors="replace").read(), rep)
+                    with open(p, errors="replace") as fh:
+                        audit_buildfile(os.path.relpath(p, target),
+                                        fh.read(), rep)
     elif os.path.isfile(target) and target.endswith(".build"):
-        audit_buildfile(target, open(target, errors="replace").read(), rep)
+        with open(target, errors="replace") as fh:
+            audit_buildfile(target, fh.read(), rep)
         rep.files_scanned = 1
     elif os.path.isfile(target):
         rep.files_scanned = 1
-        audit_elf(target, open(target, "rb").read(4 * 1024 * 1024), rep)
+        with open(target, "rb") as fh:
+            audit_elf(target, fh.read(4 * 1024 * 1024), rep)
     else:
         raise SystemExit(f"qnx-ward: no such target: {target}")
     return rep
